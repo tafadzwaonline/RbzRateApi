@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using RbzRateApi.Attributes;
 using RbzRateApi.Models;
 using RbzRateApi.Services;
 
@@ -7,6 +8,7 @@ namespace RbzRateApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Produces("application/json")]
+[ApiKey]
 public class RatesController : ControllerBase
 {
     private readonly IRbzRateService         _rateService;
