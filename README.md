@@ -1,174 +1,80 @@
-# RBZ Exchange Rate API
+# RBZ & ZIMRA Finance Integrations (Zimbabwe)
 
-[![.NET Core CI/CD](https://github.com/your-username/RbzRateApi/actions/workflows/dotnet.yml/badge.svg)](https://github.com/your-username/RbzRateApi/actions/workflows/dotnet.yml)
 ![.NET Version](https://img.shields.io/badge/.NET-8.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
-A resilient C# ASP.NET Core Web API designed to resolve the lack of an official REST API for the Zimbabwe Gold (ZWG) currency. It scrapes official interbank rates from the Reserve Bank of Zimbabwe (RBZ) website and provides clean JSON endpoints for local multi-currency billing and invoicing systems.
+This repository contains two resilient C# ASP.NET Core microservices designed to scrape, cache, and expose official financial information from Zimbabwean authorities (Reserve Bank of Zimbabwe and Zimbabwe Revenue Authority) via clean REST APIs.
 
 ---
 
-## 🌟 Key Features
+## 📂 Project Directory Structure
 
-*   **Scraper-First Architecture**: Extracts live exchange rates directly from the Reserve Bank of Zimbabwe ([rbz.co.zw](https://www.rbz.co.zw/)) homepage.
-*   **Radware/CAPTCHA Resilience (Smart Fallback)**: Central bank firewalls often block automated scrapers. When a bot-challenge page is detected or scraping fails, the API gracefully falls back to retrieving ZWG interbank rates from a public, reliable API (`open.er-api.com`).
-*   **Dynamic Cross-Rate Calculations**: Computes non-USD pairs dynamically (`GBP/ZWG`, `EUR/ZWG`, `ZWG/ZAR`, and `BWP/ZWG`) at runtime using real-time currency conversion rates.
-*   **Standard Central Bank Spreads**: Approximates realistic bank `Bid` and `Ask` values using the official 2.5% interbank market spread relative to the calculated mid-market (`Avg`) rate.
-*   **Thread-Safe Memory Caching**: Uses `SemaphoreSlim` locking with a 60-minute sliding cache to avoid spamming the central bank's servers, bringing repeat request latencies down from ~2.5 seconds to **<10ms**.
-*   **Self-Documenting API**: Integrated Swagger OpenAPI UI out-of-the-box.
-*   **Global API Key Protection**: All endpoints are secured by default using a custom action filter.
-*   **GitHub Actions CI/CD**: Automatic build validation pipeline configured for main and master branches.
+```text
+├── README.md                    # Main Repository Landing Page (this file)
+├── RbzRateApi/                  # RBZ Exchange Rate API & Dashboard
+│   ├── README.md                # RBZ specific documentation & setup
+│   └── appsettings.json         # Runs on Port 5050 (Authentication:ApiKey = dev-secret-key-12345)
+└── ZimraTaxTablesApi/           # ZIMRA PAYE Tax Tables API & Dashboard
+    ├── README.md                # ZIMRA specific documentation & setup
+    └── appsettings.json         # Runs on Port 5090 (Authentication:ApiKey = dev-secret-key-12345)
+```
 
 ---
 
-## 🔒 Authentication
+## 🚀 Projects Overview
 
-All API endpoints require authentication using an API Key.
+| Service | Port | Target Portal | Key Functions | Sub-project README |
+| :--- | :---: | :--- | :--- | :---: |
+| **RBZ Rate API** | `5050` | [rbz.co.zw](https://www.rbz.co.zw/) | Scrapes live USD/ZWG interbank rates; computes dynamic cross-rates (`GBP/ZWG`, `EUR/ZWG`, etc.); calculates spread buy/sell margins; implements ER-API backup fallback. | [View README](file:///c:/Systems/RBZ/RbzRateApi/README.md) |
+| **ZIMRA Tax Tables API** | `5090` | [zimra.co.zw](https://www.zimra.co.zw/) | Scrapes and parses dynamic PAYE income tax tables directly from ZIMRA's PDF documents; implements cache durability (disk caching) and frontend warning alerts. | [View README](file:///c:/Systems/RBZ/ZimraTaxTablesApi/README.md) |
 
-*   **Header Name**: `X-API-Key`
-*   **Development Key**: `dev-secret-key-12345` (configured in `appsettings.json`)
+---
 
-If calling the endpoints directly, pass the header:
+## 🔒 Shared API Security & Keys
+
+Both microservices are protected using the exact same API Key authentication mechanism.
+
+*   **HTTP Header**: `X-API-Key`
+*   **Development API Key**: `dev-secret-key-12345`
+
+This key is configured inside the `Authentication:ApiKey` property of both `appsettings.json` files. If you integrate these APIs into payroll, billing, or ERP systems, you can secure them using standard headers:
+
 ```bash
+# Querying RBZ Exchange Rates:
 curl -H "X-API-Key: dev-secret-key-12345" http://localhost:5050/api/rates/usd-zwg
-```
 
-### Swagger UI Integration
-The Swagger page contains an **Authorize** button at the top-right. Click it, enter your API Key (e.g. `dev-secret-key-12345`), and click Authorize. Swagger will automatically inject the `X-API-Key` header into all test requests.
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-*   [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-
-### Run Locally
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/your-username/RbzRateApi.git
-   cd RbzRateApi
-   ```
-
-2. Restore dependencies and run:
-   ```bash
-   dotnet restore
-   dotnet run --project RbzRateApi
-   ```
-
-3. Open Swagger UI in your browser:
-   *   Swagger: [http://localhost:5050/swagger](http://localhost:5050/swagger)
-   *   API Endpoint: [http://localhost:5050/api/rates/usd-zwg](http://localhost:5050/api/rates/usd-zwg)
-
----
-
-## 🛣️ API Endpoints
-
-### 1. Get USD/ZWG Rate
-`GET /api/rates/usd-zwg`
-
-**Sample Response**
-```json
-{
-  "success": true,
-  "error": null,
-  "rate": {
-    "pair": "USD/ZWG",
-    "bid": 26.0957,
-    "ask": 27.4339,
-    "avg": 26.7648,
-    "rateDate": "2026-06-23T02:02:31+02:00",
-    "fetchedAt": "2026-06-23T01:17:18Z"
-  },
-  "fromCache": false
-}
+# Querying ZIMRA PAYE Tax Tables:
+curl -H "X-API-Key: dev-secret-key-12345" http://localhost:5090/api/taxtables
 ```
 
 ---
 
-### 2. Get All Available Rates
-`GET /api/rates`
+## 🎨 Interactive Dashboards
 
-**Sample Response**
-```json
-{
-  "success": true,
-  "error": null,
-  "rates": [
-    {
-      "pair": "BWP/ZWG",
-      "bid": 1.8790,
-      "ask": 1.9753,
-      "avg": 1.9272,
-      "rateDate": "2026-06-23T02:02:31+02:00",
-      "fetchedAt": "2026-06-23T01:17:29Z"
-    },
-    {
-      "pair": "EUR/ZWG",
-      "bid": 29.8435,
-      "ask": 31.3740,
-      "avg": 30.6087,
-      "rateDate": "2026-06-23T02:02:31+02:00",
-      "fetchedAt": "2026-06-23T01:17:29Z"
-    },
-    {
-      "pair": "GBP/ZWG",
-      "bid": 34.5604,
-      "ask": 36.3327,
-      "avg": 35.4465,
-      "rateDate": "2026-06-23T02:02:31+02:00",
-      "fetchedAt": "2026-06-23T01:17:29Z"
-    },
-    {
-      "pair": "USD/ZWG",
-      "bid": 26.0957,
-      "ask": 27.4339,
-      "avg": 26.7648,
-      "rateDate": "2026-06-23T02:02:31+02:00",
-      "fetchedAt": "2026-06-23T01:17:29Z"
-    },
-    {
-      "pair": "ZWG/ZAR",
-      "bid": 0.5975,
-      "ask": 0.6281,
-      "avg": 0.6128,
-      "rateDate": "2026-06-23T02:02:31+02:00",
-      "fetchedAt": "2026-06-23T01:17:29Z"
-    }
-  ],
-  "fromCache": false
-}
+Each service hosts its own modern, single-page dashboard built using high-end glassmorphism styling, responsive controls, and live state indicators:
+
+*   **RBZ Rate Explorer**: View currency cards and calculate interbank exchanges at [http://localhost:5050/index.html](http://localhost:5050/index.html).
+*   **ZIMRA Tax Explorer**: Interactively inspect Daily, Weekly, Fortnightly, Monthly, and Annual brackets for USD/ZWG at [http://localhost:5090/index.html](http://localhost:5090/index.html).
+
+---
+
+## 🛠️ Build & Run Globally
+
+Ensure you have the [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) installed.
+
+```bash
+# Restore dependencies for the entire solution
+dotnet restore
+
+# Run RBZ Rate API (Port 5050)
+dotnet run --project RbzRateApi/RbzRateApi.csproj
+
+# Run ZIMRA Tax Tables API (Port 5090)
+dotnet run --project ZimraTaxTablesApi/ZimraTaxTablesApi.csproj
 ```
-
----
-
-### 3. Get Specific Rate
-`GET /api/rates/{pair}`
-
-Retrieves a specific pair. Replace the slash `/` with a hyphen `-`.
-*   `GET /api/rates/gbp-zwg` → GBP/ZWG
-*   `GET /api/rates/eur-zwg` → EUR/ZWG
-*   `GET /api/rates/zwg-zar` → ZWG/ZAR
-
----
-
-### 4. Force Cache Invalidation
-`POST /api/rates/cache/invalidate`
-
-Immediately clears the memory cache. Subsequent requests will fetch fresh data.
-> 🔒 **Security**: This endpoint requires the same `X-API-Key` authorization header.
-
----
-
-## 🛠️ Tech Stack & Dependencies
-
-*   **.NET 8.0 (ASP.NET Core)**
-*   `HtmlAgilityPack` (HTML Document parsing)
-*   `Swashbuckle.AspNetCore` (Swagger UI integration)
 
 ---
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This repository is licensed under the MIT License - see the LICENSE file in individual projects for details.

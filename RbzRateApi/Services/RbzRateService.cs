@@ -1,40 +1,23 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
-using HtmlAgilityPack;
 using RbzRateApi.Models;
+using UglyToad.PdfPig;
 
 namespace RbzRateApi.Services;
 
 public sealed class RbzRateService : IRbzRateService
 {
-   
-
-    private const string RbzUrl      = "https://www.rbz.co.zw/";
-    private const int    CacheMinutes = 60;   // RBZ updates once per business day
-
-    
-    private static readonly Regex RateRegex = new(
-        @"(?<pair>[A-Z]{3}/[A-Z]{3})\s+(?<bid>\d+\.\d+)\s+(?<ask>\d+\.\d+)\s+(?<avg>\d+\.\d+)",
-        RegexOptions.Compiled
-    );
-
-    
-    private static readonly Regex DateRegex = new(
-        @"EXCHANGE RATES\s+(\d{2}-\d{2}-\d{4})",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase
-    );
+    private const int CacheMinutes = 60;   // RBZ updates once per business day
 
     // ── State ─────────────────────────────────────────────────────────────────
 
     private readonly HttpClient          _http;
     private readonly ILogger<RbzRateService> _logger;
-    private readonly SemaphoreSlim       _lock = new(1, 1);
+    private static readonly SemaphoreSlim _lock = new(1, 1);
 
-    private Dictionary<string, ExchangeRate>? _cache;
-    private DateTime                           _cacheExpiry = DateTime.MinValue;
-
-    
+    private static Dictionary<string, ExchangeRate>? _cache;
+    private static DateTime                           _cacheExpiry = DateTime.MinValue;
 
     public RbzRateService(HttpClient http, ILogger<RbzRateService> logger)
     {
@@ -66,16 +49,38 @@ public sealed class RbzRateService : IRbzRateService
             if (_cache is not null && DateTime.UtcNow < _cacheExpiry)
                 return _cache;
 
-            _logger.LogInformation("Fetching fresh rates from {Url}", RbzUrl);
-            Dictionary<string, ExchangeRate> rates;
-            try
+            _logger.LogInformation("Attempting to fetch rates from daily RBZ PDF publications.");
+
+            Dictionary<string, ExchangeRate>? rates = null;
+            Exception? lastException = null;
+
+            // Zimbabwe is in Central Africa Time (UTC+2)
+            var todayZim = DateTime.UtcNow.AddHours(2).Date;
+
+            // Loop backwards up to 5 days to find the most recent published rates PDF (handles weekends, holidays, publishing delays)
+            for (int i = 0; i < 5; i++)
             {
-                var html  = await FetchHtmlAsync(ct);
-                rates = ParseRates(html);
+                var targetDate = todayZim.AddDays(-i);
+                try
+                {
+                    rates = await FetchRatesFromPdfAsync(targetDate, ct);
+                    if (rates is not null && rates.Count > 0)
+                    {
+                        _logger.LogInformation("Successfully fetched and parsed rates for date {Date:yyyy-MM-dd} from PDF.", targetDate);
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to retrieve or parse rates from PDF for date {Date:yyyy-MM-dd}", targetDate);
+                    lastException = ex;
+                }
             }
-            catch (Exception ex)
+
+            // Fallback if no PDF rates could be fetched/parsed
+            if (rates is null || rates.Count == 0)
             {
-                _logger.LogWarning(ex, "Failed to scrape RBZ page. Attempting fallback to exchange-rate API.");
+                _logger.LogWarning(lastException, "Failed to scrape PDF rates for any recent date. Attempting fallback to exchange-rate API.");
                 rates = await FetchRatesFromFallbackApiAsync(ct);
             }
 
@@ -102,63 +107,102 @@ public sealed class RbzRateService : IRbzRateService
 
     // ── Private helpers ───────────────────────────────────────────────────────
 
-    private async Task<string> FetchHtmlAsync(CancellationToken ct)
+    private async Task<Dictionary<string, ExchangeRate>> FetchRatesFromPdfAsync(DateTime date, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, RbzUrl);
+        var year = date.Year.ToString();
+        var monthName = date.ToString("MMMM", CultureInfo.InvariantCulture); // e.g. "June"
+        var day = date.Day.ToString(); // Day number without leading zero, e.g. "23"
+        var monthNameUpper = monthName.ToUpperInvariant();
 
-        // RBZ returns 403 for the default HttpClient user-agent.
+        // Predictable URL structure for daily exchange rates PDF
+        var pdfUrl = $"https://www.rbz.co.zw/documents/Exchange_Rates/{year}/{monthName}/RATES_{day}_{monthNameUpper}_{year}.pdf";
+
+        _logger.LogDebug("Downloading rates PDF from {Url}", pdfUrl);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, pdfUrl);
         request.Headers.TryAddWithoutValidation(
             "User-Agent",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36");
-        request.Headers.TryAddWithoutValidation("Accept",          "text/html,application/xhtml+xml,*/*");
-        request.Headers.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
 
         var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(ct);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        using var stream = new MemoryStream(bytes);
+        using var document = PdfDocument.Open(stream);
+        if (document.NumberOfPages == 0)
+        {
+            throw new InvalidOperationException("The downloaded PDF contains no pages.");
+        }
+
+        var page = document.GetPage(1);
+        var text = page.Text;
+
+        return ParseRatesFromPdfText(text, date);
     }
 
-    private static Dictionary<string, ExchangeRate> ParseRates(string html)
+    private Dictionary<string, ExchangeRate> ParseRatesFromPdfText(string text, DateTime rateDate)
     {
         var rates = new Dictionary<string, ExchangeRate>(StringComparer.OrdinalIgnoreCase);
 
-        // Parse rate date from page text
-        var dateMatch = DateRegex.Match(html);
-        var rateDate  = dateMatch.Success
-            ? DateTime.ParseExact(dateMatch.Groups[1].Value, "dd-MM-yyyy", CultureInfo.InvariantCulture)
-            : DateTime.UtcNow.Date;
+        // Regex matches currency pair + optional formatting, then a large space gap (>= 5 spaces) followed by 3 contiguous 4-decimal values
+        var regex = new Regex(
+            @"(?<currency>USD|ZAR|GBP|EUR|BWP)[^\n]*?\s{5,}(?<bid>\d+\.\d{4})(?<ask>\d+\.\d{4})(?<avg>\d+\.\d{4})",
+            RegexOptions.Compiled
+        );
 
-        // HtmlAgilityPack: strip tags to get clean whitespace-delimited text
-        var doc  = new HtmlDocument();
-        doc.LoadHtml(html);
-        var text = doc.DocumentNode.InnerText;
-
+        var matches = regex.Matches(text);
         var fetchedAt = DateTime.UtcNow;
 
-        foreach (Match m in RateRegex.Matches(text))
+        foreach (Match m in matches)
         {
-            var pair = m.Groups["pair"].Value.ToUpperInvariant();
+            var currency = m.Groups["currency"].Value.ToUpperInvariant();
+            var bid = decimal.Parse(m.Groups["bid"].Value, CultureInfo.InvariantCulture);
+            var ask = decimal.Parse(m.Groups["ask"].Value, CultureInfo.InvariantCulture);
+            var avg = decimal.Parse(m.Groups["avg"].Value, CultureInfo.InvariantCulture);
 
-            // Avoid duplicates (regex may match same row twice in messy HTML)
+            string pair;
+            switch (currency)
+            {
+                case "USD":
+                    pair = "USD/ZWG";
+                    break;
+                case "GBP":
+                    pair = "GBP/ZWG";
+                    break;
+                case "EUR":
+                    pair = "EUR/ZWG";
+                    break;
+                case "BWP":
+                    pair = "BWP/ZWG";
+                    break;
+                case "ZAR":
+                    // Table rates are ZWG/ZAR (ZAR per ZWG)
+                    pair = "ZWG/ZAR";
+                    break;
+                default:
+                    continue;
+            }
+
             if (rates.ContainsKey(pair)) continue;
 
             rates[pair] = new ExchangeRate
             {
                 Pair      = pair,
-                Bid       = decimal.Parse(m.Groups["bid"].Value, CultureInfo.InvariantCulture),
-                Ask       = decimal.Parse(m.Groups["ask"].Value, CultureInfo.InvariantCulture),
-                Avg       = decimal.Parse(m.Groups["avg"].Value, CultureInfo.InvariantCulture),
+                Bid       = bid,
+                Ask       = ask,
+                Avg       = avg,
                 RateDate  = rateDate,
                 FetchedAt = fetchedAt,
-                Source    = "Official Scraper",
+                Source    = "Official Scraper"
             };
         }
 
         if (rates.Count == 0)
-            throw new InvalidOperationException(
-                "No exchange rates parsed from RBZ response. " +
-                "The page structure may have changed.");
+        {
+            throw new InvalidOperationException("No currency rates were parsed from the PDF text. The layout format might have changed.");
+        }
 
         return rates;
     }

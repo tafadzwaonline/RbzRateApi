@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZIMRA PAYE Tax Tables Dashboard</title>
+    
+    <!-- Premium Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-color: #0B0E17;
+            --card-bg: rgba(20, 26, 43, 0.65);
+            --card-border: rgba(255, 255, 255, 0.06);
+            --text-primary: #F3F4F6;
+            --text-secondary: #9CA3AF;
+            
+            --primary: #8B5CF6; /* Violet */
+            --primary-glow: rgba(139, 92, 246, 0.15);
+            
+            --usd-color: #10B981; /* Emerald */
+            --usd-glow: rgba(16, 185, 129, 0.12);
+            
+            --zwg-color: #F59E0B; /* Amber */
+            --zwg-glow: rgba(245, 158, 11, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(139, 92, 246, 0.07) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.04) 0%, transparent 40%);
+        }
+
+        header {
+            padding: 2.5rem 1.5rem;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+
+        .logo-section h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2rem;
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            background: linear-gradient(135deg, #FFF 30%, var(--primary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo-section p {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+        }
+
+        main {
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 0 1.5rem 3rem 1.5rem;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .btn-refresh {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--card-border);
+            color: var(--text-primary);
+            padding: 0.75rem 1.25rem;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .btn-refresh:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: var(--primary);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        .tax-tables-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 2rem;
+        }
+
+        @media (max-width: 768px) {
+            .tax-tables-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .glass-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 24px;
+            padding: 2rem;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            transition: transform 0.3s ease, border-color 0.3s ease;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-4px);
+        }
+
+        .glass-card.usd:hover {
+            border-color: rgba(16, 185, 129, 0.3);
+        }
+
+        .glass-card.zwg:hover {
+            border-color: rgba(245, 158, 11, 0.3);
+        }
+
+        .warning-banner {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.25);
+            border-radius: 16px;
+            padding: 1rem 1.25rem;
+            color: #FCA5A5;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            box-shadow: 0 4px 20px rgba(239, 68, 68, 0.08);
+            backdrop-filter: blur(10px);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 1.25rem;
+        }
+
+        .card-title-group h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #FFF;
+        }
+
+        .card-title-group .meta-info {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        .currency-badge {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.35rem 0.75rem;
+            border-radius: 99px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .usd .currency-badge {
+            background-color: var(--usd-glow);
+            color: var(--usd-color);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+        }
+
+        .zwg .currency-badge {
+            background-color: var(--zwg-glow);
+            color: var(--zwg-color);
+            border: 1px solid rgba(245, 158, 11, 0.2);
+        }
+
+        .card-body {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            flex-grow: 1;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+        }
+
+        .info-label {
+            color: var(--text-secondary);
+        }
+
+        .info-value {
+            font-weight: 500;
+            color: #FFF;
+        }
+
+        .preview-container {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .preview-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+        }
+
+        .preview-text {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            border-radius: 12px;
+            padding: 1rem;
+            font-family: monospace;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: #E5E7EB;
+            white-space: pre-wrap;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        .btn-download {
+            margin-top: auto;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: #FFF;
+            padding: 0.85rem;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            text-align: center;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .usd .btn-download:hover {
+            background: var(--usd-glow);
+            border-color: var(--usd-color);
+            box-shadow: 0 0 12px rgba(16, 185, 129, 0.2);
+        }
+
+        .zwg .btn-download:hover {
+            background: var(--zwg-glow);
+            border-color: var(--zwg-color);
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.2);
+        }
+
+        .loading-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 8rem 2rem;
+            gap: 1rem;
+            color: var(--text-secondary);
+        }
+
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.05);
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            border-left-color: var(--primary);
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        footer {
+            padding: 2rem 1.5rem;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            border-top: 1px solid var(--card-border);
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .controls-container {
+            display: flex;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+            margin-top: 1rem;
+            padding: 1.25rem;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            border-radius: 16px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            flex-grow: 1;
+            min-width: 220px;
+        }
+
+        .control-group label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+        }
+
+        .control-group select {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: #FFF;
+            padding: 0.75rem 1rem;
+            border-radius: 12px;
+            font-size: 0.95rem;
+            font-weight: 500;
+            outline: none;
+            cursor: pointer;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml;utf8,<svg fill='white' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/><path d='M0 0h24v24H0z' fill='none'/></svg>");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            padding-right: 35px;
+        }
+
+        .control-group select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 10px var(--primary-glow);
+        }
+
+        .control-group select option {
+            background-color: var(--bg-color);
+            color: #FFF;
+        }
+
+        /* ZIMRA PDF Table styling */
+        .zimra-pdf-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            margin-top: 1rem;
+        }
+
+        .pdf-row {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            height: 3.5rem;
+        }
+
+        .pdf-row:last-child {
+            border-bottom: none;
+        }
+
+        .pdf-label {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            text-transform: lowercase;
+            font-weight: 500;
+            user-select: none;
+            padding: 0.5rem;
+        }
+
+        .pdf-value {
+            color: #FFF;
+            font-size: 1.05rem;
+            font-weight: 600;
+            padding: 0.5rem;
+        }
+
+        /* Aligned specific columns */
+        .col-from-label {
+            width: 5%;
+            text-align: left;
+        }
+
+        .col-from-val {
+            width: 15%;
+            text-align: right;
+            padding-right: 1.5rem;
+            font-family: 'Outfit', monospace;
+        }
+
+        .col-to-label {
+            width: 5%;
+            text-align: left;
+        }
+
+        .col-to-val {
+            width: 15%;
+            text-align: right;
+            padding-right: 1.5rem;
+            font-family: 'Outfit', monospace;
+        }
+
+        .col-to-val.and-above-label {
+            text-align: left;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            font-weight: 500;
+            font-family: inherit;
+        }
+
+        .col-mult-label {
+            width: 15%;
+            text-align: center;
+        }
+
+        .col-rate-val {
+            width: 10%;
+            text-align: center;
+            color: #10B981 !important; /* Emerald rate value */
+            font-size: 1.15rem;
+            font-weight: 700;
+        }
+
+        .col-deduct-label {
+            width: 10%;
+            text-align: right;
+            padding-right: 1rem;
+        }
+
+        .col-deduct-val {
+            width: 25%;
+            text-align: left;
+            padding-left: 1rem;
+            font-family: 'Outfit', monospace;
+            color: #FFF;
+        }
+
+        .dash-val {
+            color: var(--text-secondary);
+            font-weight: 400;
+            text-align: center;
+        }
+
+        .pdf-row:hover td {
+            background-color: rgba(255, 255, 255, 0.02);
+        }
+
+        /* Table header banner styled like the green bar in PDF */
+        .pdf-header-banner {
+            background-color: #00B050; /* Vibrant ZIMRA Green */
+            color: #FFF;
+            text-align: center;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1.25rem;
+            letter-spacing: 0.05em;
+            padding: 0.85rem;
+            border-radius: 12px;
+            margin-top: 1rem;
+            margin-bottom: 0.5rem;
+            box-shadow: 0 4px 15px rgba(0, 176, 80, 0.25);
+            text-transform: uppercase;
+        }
+
+        .table-responsive {
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--card-border);
+            padding: 0.5rem;
+            background: rgba(0, 0, 0, 0.15);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-section">
+            <h1><i class="fa-solid fa-calculator"></i> ZIMRA Tax Tables</h1>
+            <p>Zimbabwe Revenue Authority PAYE Tax Brackets</p>
+        </div>
+        <div class="toolbar">
+            <button class="btn-refresh" onclick="invalidateCache()">
+                <i class="fa-solid fa-rotate"></i> Invalidate Cache
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <!-- Loader -->
+        <div id="loader" class="loading-container">
+            <div class="spinner"></div>
+            <p>Loading tax tables documents from server...</p>
+        </div>
+
+        <!-- Interactive Explorer Wrapper -->
+        <div id="explorerWrapper" class="glass-card" style="display: none; margin-bottom: 2rem;">
+            <div class="card-header" style="border-bottom: none; padding-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; width: 100%; flex-wrap: wrap; gap: 1rem;">
+                <div class="card-title-group">
+                    <h2 id="explorerTitle">PAYE Tax Tables</h2>
+                    <p class="meta-info" id="lastUpdatedMeta">Loading tax table info...</p>
+                </div>
+                <div id="sourceBadge" class="currency-badge" style="background-color: var(--primary-glow); color: var(--primary); border: 1px solid rgba(139, 92, 246, 0.2);">Source: ZIMRA Scraper</div>
+            </div>
+
+            <!-- Warning Banner -->
+            <div id="warningBanner" class="warning-banner" style="display: none;">
+                <i class="fa-solid fa-triangle-exclamation" style="font-size: 1.25rem; color: #EF4444; flex-shrink: 0;"></i>
+                <div>
+                    <strong>Live Update Failed:</strong> The live scrape of ZIMRA website failed. Displaying cached/fallback tax tables.
+                </div>
+            </div>
+            
+            <!-- Controls -->
+            <div class="controls-container">
+                <div class="control-group">
+                    <label for="currencySelect">1. Select Currency</label>
+                    <select id="currencySelect" onchange="onExplorerChange()">
+                        <option value="ZWG" selected>ZWG (Zimbabwe Gold)</option>
+                        <option value="USD">USD (US Dollar)</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label for="frequencySelect">2. Select Frequency</label>
+                    <select id="frequencySelect" onchange="onExplorerChange()">
+                        <option value="Daily">Daily Table</option>
+                        <option value="Weekly">Weekly Table</option>
+                        <option value="Fortnightly">Fortnightly Table</option>
+                        <option value="Monthly" selected>Monthly Table</option>
+                        <option value="Annual">Annual Table</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Explorer Table -->
+            <div id="tableHeaderBanner" class="pdf-header-banner">MONTHLY TABLE</div>
+            <div class="table-responsive">
+                <table class="zimra-pdf-table">
+                    <thead>
+                        <tr style="border-bottom: none; height: auto;">
+                            <th colspan="4" style="border-bottom: none; background: transparent;"></th>
+                            <th colspan="2" style="text-align: center; color: var(--text-secondary); font-size: 0.8rem; font-weight: 700; padding: 0.25rem 0; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: none; background: transparent;">Rates</th>
+                            <th colspan="2" style="border-bottom: none; background: transparent;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="explorerTableBody">
+                        <!-- Populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 ZIMRA Tax Tables API. Data parsed dynamically. Built on .NET 8.0 Core.</p>
+    </footer>
+
+    <script>
+        const API_URL = window.location.origin + (window.location.pathname.startsWith('/ZimraApi') ? '/ZimraApi' : '');
+        const API_KEY = 'dev-secret-key-12345'; // Hardcoded key for local dashboard
+        let g_documents = [];
+        let g_liveScrapeFailed = false;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchTaxTables();
+        });
+
+        async function fetchTaxTables() {
+            const loader = document.getElementById('loader');
+            const explorerWrapper = document.getElementById('explorerWrapper');
+            
+            loader.style.display = 'flex';
+            explorerWrapper.style.display = 'none';
+
+            try {
+                const response = await fetch(`${API_URL}/api/taxtables`, {
+                    method: 'GET',
+                    headers: {
+                        'X-API-Key': API_KEY,
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (response.status === 401) {
+                    loader.style.display = 'none';
+                    alert("Unauthorized: The hardcoded API key was rejected by the server.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                if (data.success && data.documents && data.documents.length > 0) {
+                    g_documents = data.documents;
+                    g_liveScrapeFailed = !!data.liveScrapeFailed;
+                    onExplorerChange(); // Initial explorer load
+                    
+                    loader.style.display = 'none';
+                    explorerWrapper.style.display = 'block';
+                } else {
+                    throw new Error(data.error || 'No documents retrieved from server.');
+                }
+            } catch (err) {
+                console.error("Fetch tax tables error:", err);
+                loader.style.display = 'none';
+                alert(`Failed to fetch tax tables: ${err.message}`);
+            }
+        }
+
+        function onExplorerChange() {
+            const currency = document.getElementById('currencySelect').value;
+            const frequency = document.getElementById('frequencySelect').value;
+            const tableBody = document.getElementById('explorerTableBody');
+            tableBody.innerHTML = '';
+
+            const doc = g_documents.find(d => d.currency.toUpperCase() === currency.toUpperCase());
+            if (!doc || !doc.frequencies || !doc.frequencies[frequency]) {
+                tableBody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-secondary); padding: 2rem;">No tax bands available for the selected currency and frequency.</td></tr>`;
+                return;
+            }
+
+            // Update metadata dynamically
+            const lastUpdatedMeta = document.getElementById('lastUpdatedMeta');
+            const sourceBadge = document.getElementById('sourceBadge');
+            const explorerTitle = document.getElementById('explorerTitle');
+            const warningBanner = document.getElementById('warningBanner');
+
+            if (g_liveScrapeFailed) {
+                if (warningBanner) {
+                    warningBanner.style.display = 'flex';
+                }
+                if (sourceBadge) {
+                    sourceBadge.textContent = "Live Update Failed";
+                    sourceBadge.style.backgroundColor = "rgba(239, 68, 68, 0.12)";
+                    sourceBadge.style.color = "#EF4444";
+                    sourceBadge.style.borderColor = "rgba(239, 68, 68, 0.2)";
+                }
+            } else {
+                if (warningBanner) {
+                    warningBanner.style.display = 'none';
+                }
+                if (sourceBadge && doc) {
+                    sourceBadge.textContent = doc.source;
+                    if (doc.source.includes("Live")) {
+                        sourceBadge.style.backgroundColor = "rgba(16, 185, 129, 0.12)";
+                        sourceBadge.style.color = "#10B981";
+                        sourceBadge.style.borderColor = "rgba(16, 185, 129, 0.2)";
+                    } else {
+                        sourceBadge.style.backgroundColor = "rgba(245, 158, 11, 0.12)";
+                        sourceBadge.style.color = "#F59E0B";
+                        sourceBadge.style.borderColor = "rgba(245, 158, 11, 0.2)";
+                    }
+                }
+            }
+
+            if (doc) {
+                const dateParsed = new Date(doc.parsedAt).toLocaleString();
+                if (lastUpdatedMeta) {
+                    lastUpdatedMeta.textContent = `Tax Year: ${doc.taxYear} | Last Checked: ${dateParsed}`;
+                }
+                if (explorerTitle) {
+                    explorerTitle.textContent = `${doc.currency} PAYE Tax Tables`;
+                }
+            }
+
+            // Update the green header banner text
+            const headerBanner = document.getElementById('tableHeaderBanner');
+            if (headerBanner) {
+                headerBanner.textContent = `${frequency.toUpperCase()} TABLE`;
+            }
+
+            const bands = doc.frequencies[frequency];
+            const isAnnual = frequency.toLowerCase() === 'annual';
+            const isUsd = currency.toUpperCase() === 'USD';
+
+            bands.forEach(band => {
+                const tr = document.createElement('tr');
+                tr.className = 'pdf-row';
+                
+                // 1. From Label
+                const tdFromLabel = document.createElement('td');
+                tdFromLabel.className = 'pdf-label col-from-label';
+                tdFromLabel.textContent = 'from';
+
+                // 2. From Value
+                const tdFromVal = document.createElement('td');
+                tdFromVal.className = 'pdf-value col-from-val';
+                if (band.from === 0) {
+                    tdFromVal.textContent = isAnnual ? '0' : '-';
+                    tdFromVal.classList.add('dash-val');
+                } else {
+                    tdFromVal.textContent = isAnnual 
+                        ? Math.round(band.from).toLocaleString()
+                        : band.from.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                }
+
+                // 3. To Label
+                const tdToLabel = document.createElement('td');
+                tdToLabel.className = 'pdf-label col-to-label';
+                
+                // 4. To Value
+                const tdToVal = document.createElement('td');
+                tdToVal.className = 'pdf-value col-to-val';
+
+                if (band.to !== null && band.to !== undefined) {
+                    tdToLabel.textContent = 'to';
+                    tdToVal.textContent = band.to.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                } else {
+                    tdToLabel.textContent = '';
+                    tdToVal.textContent = 'and above';
+                    tdToVal.className = 'pdf-label col-to-val and-above-label';
+                }
+
+                // 5. Multiply By Label
+                const tdMultLabel = document.createElement('td');
+                tdMultLabel.className = 'pdf-label col-mult-label';
+                tdMultLabel.textContent = 'multiply by';
+
+                // 6. Rate Value
+                const tdRateVal = document.createElement('td');
+                tdRateVal.className = 'pdf-value col-rate-val';
+                tdRateVal.textContent = `${band.rate}%`;
+
+                // 7. Deduct Label
+                const tdDeductLabel = document.createElement('td');
+                tdDeductLabel.className = 'pdf-label col-deduct-label';
+                tdDeductLabel.textContent = 'Deduct';
+
+                // 8. Deduct Value
+                const tdDeductVal = document.createElement('td');
+                tdDeductVal.className = 'pdf-value col-deduct-val';
+                if (band.deduct === 0) {
+                    tdDeductVal.textContent = '-';
+                    tdDeductVal.classList.add('dash-val');
+                } else {
+                    tdDeductVal.textContent = isAnnual
+                        ? Math.round(band.deduct).toLocaleString()
+                        : band.deduct.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                }
+
+                tr.appendChild(tdFromLabel);
+                tr.appendChild(tdFromVal);
+                tr.appendChild(tdToLabel);
+                tr.appendChild(tdToVal);
+                tr.appendChild(tdMultLabel);
+                tr.appendChild(tdRateVal);
+                tr.appendChild(tdDeductLabel);
+                tr.appendChild(tdDeductVal);
+
+                tableBody.appendChild(tr);
+            });
+        }
+
+        async function invalidateCache() {
+            if (!confirm("Are you sure you want to invalidate the tax tables cache? This will force a new scraping request to the ZIMRA website.")) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/api/taxtables/cache/invalidate`, {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': API_KEY,
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (response.status === 401) {
+                    alert("Unauthorized: Invalid API Key.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                alert(data.message || "Cache invalidated successfully!");
+                fetchTaxTables(); // Refresh data
+            } catch (err) {
+                console.error("Cache invalidation error:", err);
+                alert(`Failed to invalidate cache: ${err.message}`);
+            }
+        }
+    </script>
+</body>
+</html>
