@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZWG Exchange Rate Dashboard</title>
+    
+    <!-- Premium Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-color: #080B11;
+            --card-bg: rgba(17, 24, 39, 0.7);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-primary: #F3F4F6;
+            --text-secondary: #9CA3AF;
+            
+            --primary: #6366F1; /* Indigo */
+            --primary-glow: rgba(99, 102, 241, 0.15);
+            
+            --success: #10B981; /* Emerald */
+            --success-glow: rgba(16, 185, 129, 0.15);
+            
+            --warning: #F59E0B; /* Amber */
+            --warning-glow: rgba(245, 158, 11, 0.15);
+            
+            --danger: #EF4444;
+            --danger-glow: rgba(239, 68, 68, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.05) 0%, transparent 40%);
+        }
+
+        header {
+            padding: 2.5rem 1.5rem;
+            max-width: 1000px;
+            width: 100%;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+
+        .logo-section h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2rem;
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            background: linear-gradient(135deg, #FFF 30%, var(--primary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo-section p {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+        }
+
+        main {
+            max-width: 1000px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 0 1.5rem 3rem 1.5rem;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        /* Glassmorphic Cards */
+        .glass-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            padding: 2rem;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .status-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .status-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .status-meta h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #FFF;
+        }
+
+        .status-meta .sub {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-weight: 600;
+        }
+
+        .badges {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.5rem 0.85rem;
+            border-radius: 99px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+
+        .badge.normal {
+            background-color: var(--success-glow);
+            color: var(--success);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+        }
+
+        .badge.fallback {
+            background-color: var(--warning-glow);
+            color: var(--warning);
+            border: 1px solid rgba(245, 158, 11, 0.2);
+        }
+
+        .badge.cache {
+            background-color: var(--primary-glow);
+            color: var(--primary);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+        }
+
+        .refresh-section {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .btn-refresh {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-primary);
+            padding: 0.75rem 1.25rem;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .btn-refresh:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: var(--primary);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        /* Rates Table */
+        .table-responsive {
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--card-border);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+        }
+
+        th, td {
+            padding: 1rem 1.5rem;
+        }
+
+        th {
+            background-color: rgba(255, 255, 255, 0.02);
+            color: var(--text-secondary);
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        tr {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            transition: background-color 0.2s;
+        }
+
+        tr:last-child {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background-color: rgba(255, 255, 255, 0.015);
+        }
+
+        .currency-pair {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #FFF;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .currency-pair i {
+            color: var(--primary);
+        }
+
+        .rate-value {
+            font-family: monospace;
+            font-size: 1.05rem;
+            font-weight: 500;
+        }
+
+        .rate-value.avg {
+            color: #FFF;
+            font-weight: 600;
+        }
+
+        .loading-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4rem 2rem;
+            gap: 1rem;
+            color: var(--text-secondary);
+        }
+
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.05);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border-left-color: var(--primary);
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        footer {
+            padding: 2rem 1.5rem;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            border-top: 1px solid var(--card-border);
+            max-width: 1000px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 768px) {
+            header {
+                padding: 1.5rem 1rem;
+                align-items: flex-start;
+            }
+            main {
+                padding: 0 1rem 2rem 1rem;
+            }
+            .status-container {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .refresh-section {
+                width: 100%;
+            }
+            .btn-refresh {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-section">
+            <h1><i class="fa-solid fa-building-columns"></i> ZWG Exchange</h1>
+            <p>Reserve Bank of Zimbabwe Interbank Exchange Rates</p>
+        </div>
+    </header>
+
+    <main>
+        <div class="glass-card">
+            <div class="status-container">
+                <div class="status-meta">
+                    <span class="sub" id="rateDateHeader">INTERBANK RATES</span>
+                    <h2 id="tableTitle">EXCHANGE RATES --/--/----</h2>
+                </div>
+                
+                <div class="refresh-section">
+                    <div class="badges" id="statusBadges">
+                        <!-- Badges dynamically added here -->
+                    </div>
+                    <button class="btn-refresh" onclick="invalidateCache()">
+                        <i class="fa-solid fa-rotate"></i> Invalidate Cache
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loader -->
+            <div id="loader" class="loading-container">
+                <div class="spinner"></div>
+                <p>Loading live exchange rates from server...</p>
+            </div>
+
+            <!-- Main Data Table -->
+            <div id="tableWrapper" class="table-responsive" style="display: none;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>CURRENCY</th>
+                            <th>BID</th>
+                            <th>ASK</th>
+                            <th>AVG</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ratesTableBody">
+                        <!-- Rates populated here dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 ZWG Exchange Rate API. All data sourced dynamically. Built on .NET 8.0 Core.</p>
+    </footer>
+
+    <script>
+        const API_KEY = 'dev-secret-key-12345'; // Hardcoded key for local frontend dashboard
+
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchRates();
+        });
+
+        async function fetchRates() {
+            const loader = document.getElementById('loader');
+            const tableWrapper = document.getElementById('tableWrapper');
+            
+            loader.style.display = 'flex';
+            tableWrapper.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/rates', {
+                    method: 'GET',
+                    headers: {
+                        'X-API-Key': API_KEY,
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (response.status === 401) {
+                    loader.style.display = 'none';
+                    alert("Unauthorized: The hardcoded API key was rejected by the server.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                if (data.success && data.rates && data.rates.length > 0) {
+                    renderRates(data);
+                } else {
+                    throw new Error(data.error || 'Unknown server error.');
+                }
+            } catch (err) {
+                console.error("Fetch rates error:", err);
+                loader.style.display = 'none';
+                alert(`Failed to fetch exchange rates: ${err.message}`);
+            }
+        }
+
+        function renderRates(data) {
+            const tableBody = document.getElementById('ratesTableBody');
+            tableBody.innerHTML = '';
+
+            let rateDateStr = '';
+
+            data.rates.forEach(rate => {
+                const tr = document.createElement('tr');
+                
+                // Extract date from the first rate
+                if (!rateDateStr && rate.rateDate) {
+                    const date = new Date(rate.rateDate);
+                    const day = String(date.getDate()).padStart(2, '0');
+                    const month = String(date.getMonth() + 1).padStart(2, '0');
+                    const year = date.getFullYear();
+                    rateDateStr = `${day}-${month}-${year}`;
+                }
+
+                const isUsdZwg = rate.pair.toUpperCase() === 'USD/ZWG' || rate.pair.toUpperCase() === 'ZWG/USD';
+                const avgHtml = isUsdZwg 
+                    ? `<span class="rate-value avg" style="color: #10B981; background: rgba(16, 185, 129, 0.15); padding: 0.25rem 0.5rem; border-radius: 6px; font-weight: 600; border: 1px solid rgba(16, 185, 129, 0.25); display: inline-flex; align-items: center; gap: 0.35rem;">${rate.avg.toFixed(4)} <small style="font-size: 0.6rem; font-weight: 700; text-transform: uppercase; background: var(--success-glow); padding: 0.05rem 0.25rem; border-radius: 3px; border: 1px solid rgba(16, 185, 129, 0.2);">Official</small></span>`
+                    : `<span class="rate-value avg">${rate.avg.toFixed(4)}</span>`;
+
+                tr.innerHTML = `
+                    <td>
+                        <span class="currency-pair">
+                            <i class="fa-solid fa-money-bill-transfer"></i>
+                            ${rate.pair}
+                        </span>
+                    </td>
+                    <td><span class="rate-value">${rate.bid.toFixed(4)}</span></td>
+                    <td><span class="rate-value">${rate.ask.toFixed(4)}</span></td>
+                    <td>${avgHtml}</td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            // Update Headers
+            document.getElementById('tableTitle').innerText = `EXCHANGE RATES ${rateDateStr || 'N/A'}`;
+            
+            // Clear status badges
+            const badgesContainer = document.getElementById('statusBadges');
+            if (badgesContainer) {
+                badgesContainer.innerHTML = '';
+            }
+
+            // Hide loader, show data
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('tableWrapper').style.display = 'block';
+        }
+
+        async function invalidateCache() {
+            if (!confirm("Are you sure you want to invalidate the rates cache? This will force a fresh fetch on the next request.")) {
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/rates/cache/invalidate', {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': API_KEY,
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (response.status === 401) {
+                    alert("Unauthorized: Invalid API Key.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                alert(data.message || "Cache invalidated successfully!");
+                fetchRates(); // Refresh data
+            } catch (err) {
+                console.error("Cache invalidation error:", err);
+                alert(`Failed to invalidate cache: ${err.message}`);
+            }
+        }
+    </script>
+</body>
+</html>

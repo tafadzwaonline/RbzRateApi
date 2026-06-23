@@ -76,6 +76,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseHttpsRedirection();
 app.MapControllers();
 

@@ -151,6 +151,7 @@ public sealed class RbzRateService : IRbzRateService
                 Avg       = decimal.Parse(m.Groups["avg"].Value, CultureInfo.InvariantCulture),
                 RateDate  = rateDate,
                 FetchedAt = fetchedAt,
+                Source    = "Official Scraper",
             };
         }
 
@@ -232,7 +233,8 @@ public sealed class RbzRateService : IRbzRateService
             Ask       = Math.Round(avg + spread, 4),
             Avg       = Math.Round(avg, 4),
             RateDate  = rateDate,
-            FetchedAt = fetchedAt
+            FetchedAt = fetchedAt,
+            Source    = "Fallback API"
         };
     }
 

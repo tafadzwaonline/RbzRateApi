@@ -53,7 +53,7 @@ public class RatesController : ControllerBase
             return Ok(new AllRatesResponse
             {
                 Success = true,
-                Rates   = all.Values.OrderBy(r => r.Pair),
+                Rates   = all.Values.OrderBy(r => r.Pair == "USD/ZWG" ? 0 : 1).ThenBy(r => r.Pair),
             });
         }
         catch (Exception ex)

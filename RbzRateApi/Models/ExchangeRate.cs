@@ -8,6 +8,7 @@ public record ExchangeRate
     public decimal  Avg       { get; init; }
     public DateTime RateDate  { get; init; }
     public DateTime FetchedAt { get; init; }
+    public string   Source    { get; init; } = string.Empty;
 }
 
 public record ExchangeRateResponse
