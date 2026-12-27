@@ -1,6 +1,6 @@
 # RBZ & ZIMRA Finance Integrations (Zimbabwe)
 
-![.NET Version](https://img.shields.io/badge/.NET-8.0-blue.svg)
+![.NET Version](https://img.shields.io/badge/.NET-10.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 This repository contains two resilient C# ASP.NET Core microservices designed to scrape, cache, and expose official financial information from Zimbabwean authorities (Reserve Bank of Zimbabwe and Zimbabwe Revenue Authority) via clean REST APIs.
@@ -49,6 +49,23 @@ curl -H "X-API-Key: dev-secret-key-12345" http://localhost:5090/api/taxtables
 
 ---
 
+## 🤖 MCP Servers (ask in plain language)
+
+Each API is also an [MCP](https://modelcontextprotocol.io) server at `/mcp`, protected by the same `X-API-Key` header.
+
+| Server | URL | Tools |
+| :--- | :--- | :--- |
+| `rbz-rates` | `http://localhost:5050/mcp` | `get_all_rates`, `get_rate`, `convert_currency` |
+| `zimra-tax` | `http://localhost:5090/mcp` | `get_tax_tables`, `calculate_paye` |
+
+Start both APIs, then open this folder in an MCP client. Claude Code reads [.mcp.json](.mcp.json) and asks you to approve the servers. Set `RBZ_API_KEY` and `ZIMRA_API_KEY` if you change the development key. Then try:
+
+> I earn USD 1,500 a month. What is my PAYE, and what is that in ZWG at the latest RBZ rate?
+
+`calculate_paye` expects taxable income. It adds the 3% AIDS levy but does not apply NSSA, pension, medical or other credits.
+
+---
+
 ## 🎨 Interactive Dashboards
 
 Each service hosts its own modern, single-page dashboard built using high-end glassmorphism styling, responsive controls, and live state indicators:
@@ -60,7 +77,7 @@ Each service hosts its own modern, single-page dashboard built using high-end gl
 
 ## 🛠️ Build & Run Globally
 
-Ensure you have the [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) installed.
+Ensure you have the [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) installed.
 
 ```bash
 # Restore dependencies for the entire solution

@@ -175,6 +175,17 @@
             backdrop-filter: blur(10px);
         }
 
+        /* Amber: real ZIMRA figures, but for an earlier year. Red stays for backup or saved data. */
+        .warning-banner.caution {
+            background: rgba(245, 158, 11, 0.12);
+            border-color: rgba(245, 158, 11, 0.3);
+            color: #FCD34D;
+        }
+
+        .warning-banner.caution i {
+            color: #F59E0B !important;
+        }
+
         .card-header {
             display: flex;
             justify-content: space-between;
@@ -556,7 +567,7 @@
             <div id="warningBanner" class="warning-banner" style="display: none;">
                 <i class="fa-solid fa-triangle-exclamation" style="font-size: 1.25rem; color: #EF4444; flex-shrink: 0;"></i>
                 <div>
-                    <strong>Live Update Failed:</strong> The live scrape of ZIMRA website failed. Displaying cached/fallback tax tables.
+                    <strong id="warningTitle"></strong> <span id="warningText"></span>
                 </div>
             </div>
             
@@ -601,7 +612,7 @@
     </main>
 
     <footer>
-        <p>&copy; 2026 ZIMRA Tax Tables API. Data parsed dynamically. Built on .NET 8.0 Core.</p>
+        <p>&copy; 2026 ZIMRA Tax Tables API. Data parsed dynamically. Built on .NET 10.</p>
     </footer>
 
     <script>
@@ -665,7 +676,7 @@
             tableBody.innerHTML = '';
 
             const doc = g_documents.find(d => d.currency.toUpperCase() === currency.toUpperCase());
-            if (!doc || !doc.frequencies || !doc.frequencies[frequency]) {
+            if (!doc || !doc.frequencies || !doc.frequencies[frequency]?.length) {
                 tableBody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-secondary); padding: 2rem;">No tax bands available for the selected currency and frequency.</td></tr>`;
                 return;
             }
@@ -676,19 +687,30 @@
             const explorerTitle = document.getElementById('explorerTitle');
             const warningBanner = document.getElementById('warningBanner');
 
-            if (g_liveScrapeFailed) {
+            const thisYear = new Date().getFullYear();
+            const notLive = g_liveScrapeFailed || doc.source.includes("Fallback");
+            if (warningBanner) warningBanner.classList.toggle('caution', !notLive);
+            if (notLive) {
+                document.getElementById('warningTitle').textContent = 'Live tables unavailable:';
+                document.getElementById('warningText').textContent = `Showing saved ${doc.taxYear} tables. Verify against official ZIMRA tables before use.`;
+            } else if (doc.taxYear < thisYear) {
+                document.getElementById('warningTitle').textContent = `${doc.taxYear} tables:`;
+                document.getElementById('warningText').textContent = `No ${thisYear} tables were found on ZIMRA's website, so these are the latest available. Check with ZIMRA before using them for ${thisYear}.`;
+            }
+
+            if (notLive) {
                 if (warningBanner) {
                     warningBanner.style.display = 'flex';
                 }
                 if (sourceBadge) {
-                    sourceBadge.textContent = "Live Update Failed";
+                    sourceBadge.textContent = doc.source.includes("Fallback") ? "Backup data" : "Saved data";
                     sourceBadge.style.backgroundColor = "rgba(239, 68, 68, 0.12)";
                     sourceBadge.style.color = "#EF4444";
                     sourceBadge.style.borderColor = "rgba(239, 68, 68, 0.2)";
                 }
             } else {
                 if (warningBanner) {
-                    warningBanner.style.display = 'none';
+                    warningBanner.style.display = doc.taxYear < thisYear ? 'flex' : 'none';
                 }
                 if (sourceBadge && doc) {
                     sourceBadge.textContent = doc.source;

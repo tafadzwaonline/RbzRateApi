@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rates and Tax Chat</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #080B11; --card: #111827; --border: rgba(255, 255, 255, 0.12);
+            --text: #F3F4F6; --muted: #9CA3AF; --primary: #6366F1; --success: #10B981; --warning: #F59E0B; --danger: #F87171;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: var(--bg); color: var(--text);
+            height: 100dvh; display: flex; flex-direction: column; line-height: 1.55;
+        }
+        header, .wrap { width: 100%; max-width: 800px; margin: 0 auto; padding: 1rem 1.25rem; }
+        header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+        h1 { font-family: 'Outfit', system-ui, sans-serif; font-size: 1.4rem; }
+        header p { color: var(--muted); font-size: .85rem; }
+        main { flex: 1; overflow-y: auto; }
+        #log { display: flex; flex-direction: column; gap: .9rem; }
+        .msg { max-width: 85%; padding: .7rem 1rem; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .user { align-self: flex-end; background: #4F46E5; }
+        .bot { align-self: flex-start; background: var(--card); border: 1px solid var(--border); }
+        .note { font-size: .85rem; padding: .5rem .8rem; border-left: 3px solid var(--warning); color: #FCD34D; }
+        .note.error { border-color: var(--danger); color: var(--danger); }
+        details { font-size: .82rem; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); max-width: 85%; }
+        summary { cursor: pointer; padding: .45rem .8rem; }
+        summary b { color: var(--success); font-weight: 600; }
+        summary code { color: var(--text); }
+        pre { padding: 0 .8rem .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .wait { color: var(--muted); font-size: .85rem; }
+        #examples { display: flex; flex-wrap: wrap; gap: .5rem; }
+        button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: .55rem .9rem; cursor: pointer; }
+        button:hover { border-color: var(--primary); }
+        button:disabled { opacity: .5; cursor: default; }
+        #examples button { font-size: .85rem; text-align: left; }
+        form { display: flex; gap: .6rem; }
+        input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: .7rem 1rem; }
+        :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        #send { background: #4F46E5; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+    <header>
+        <div>
+            <h1>Rates and Tax Chat</h1>
+            <p>RBZ exchange rates and ZIMRA PAYE, answered by a model on this computer</p>
+        </div>
+        <button id="clear" type="button">New chat</button>
+    </header>
+    <main id="scroll">
+        <div class="wrap">
+            <div id="examples">
+                <button type="button">I earn USD 1,500 a month. What is my PAYE, and what is that in ZWG?</button>
+                <button type="button">What is the USD to ZWG rate?</button>
+                <button type="button">Show the monthly ZWG tax bands</button>
+            </div>
+            <div id="log" aria-live="polite"></div>
+        </div>
+    </main>
+    <form id="form" class="wrap">
+        <input id="input" aria-label="Your question" placeholder="Ask about rates or PAYE" maxlength="4000" autocomplete="off" required>
+        <button id="send">Send</button>
+        <button id="stop" type="button" hidden>Stop</button>
+    </form>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        const log = $('log'), input = $('input');
+        let history = [], controller = null;
+
+        function add(tag, className, text) {
+            const el = document.createElement(tag);
+            el.className = className;
+            if (text) el.textContent = text;
+            log.append(el);
+            $('scroll').scrollTop = $('scroll').scrollHeight;
+            return el;
+        }
+
+        function pretty(json) {
+            try { return JSON.stringify(JSON.parse(json), null, 2); } catch { return json || ''; }
+        }
+
+        function addTool(e) {
+            const box = add('details', '');
+            const summary = document.createElement('summary');
+            const server = document.createElement('b');
+            server.textContent = e.server || 'MCP';
+            const name = document.createElement('code');
+            name.textContent = e.tool;
+            summary.append(server, ' tool used: ', name);
+            const pre = document.createElement('pre');
+            pre.textContent = 'Input\n' + pretty(e.data);
+            box.append(summary, pre);
+            return pre;
+        }
+
+        // Read from the tool data itself, so the warning shows even if the model leaves it out
+        function usesBackup(json) {
+            try { return [JSON.parse(json)].flat().some(r => r.isOfficial === false || r.isLive === false); } catch { return false; }
+        }
+
+        function oldTaxYear(json) {
+            try { const r = JSON.parse(json); return r.isCurrentYear === false ? r.taxYear : null; } catch { return null; }
+        }
+
+        async function ask(text) {
+            $('examples').hidden = true;
+            add('div', 'msg user', text);
+            history.push({ role: 'user', text });
+            const mine = controller = new AbortController();
+            $('send').hidden = true; $('stop').hidden = false;
+
+            const wait = add('div', 'wait', 'Working on it. The first answer can take a minute while the model loads.');
+            const tools = {};
+            let bubble = null, reply = '', warned = false, warnedYear = false;
+
+            function handle(e) {
+                if (e.type === 'text') {
+                    bubble ??= add('div', 'msg bot');
+                    reply += e.text;
+                    bubble.textContent += e.text;
+                } else if (e.type === 'tool_call') {
+                    bubble = null;
+                    if (reply) reply += '\n';
+                    tools[e.id] = addTool(e);
+                } else if (e.type === 'tool_result') {
+                    if (tools[e.id]) tools[e.id].textContent += '\n\nResult\n' + pretty(e.data);
+                    if (!warned && usesBackup(e.data)) {
+                        warned = true;
+                        add('div', 'note', 'These figures come from a backup source, not directly from RBZ or ZIMRA.');
+                    }
+                    const year = oldTaxYear(e.data);
+                    if (year && !warnedYear) {
+                        warnedYear = true;
+                        add('div', 'note', `This uses ${year} tax tables, the latest found on ZIMRA's website.`);
+                    }
+                } else {
+                    add('div', e.type === 'error' ? 'note error' : 'note', e.text);
+                }
+                log.append(wait);
+                $('scroll').scrollTop = $('scroll').scrollHeight;
+            }
+
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ messages: history.slice(-19) }),
+                    signal: mine.signal
+                });
+                if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The chat server returned an error.');
+
+                const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+                let buffer = '';
+                for (;;) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += value;
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+                    if (controller !== mine) return;
+                    lines.filter(Boolean).forEach(l => handle(JSON.parse(l)));
+                }
+            } catch (err) {
+                if (controller !== mine) return;
+                add('div', 'note error', err.name === 'AbortError' ? 'Stopped.' : err.message);
+            } finally {
+                if (controller === mine) {
+                    wait.remove();
+                    // Keep user and assistant turns paired; long replies are trimmed to the server's limit
+                    if (reply.trim()) history.push({ role: 'assistant', text: reply.slice(0, 4000) });
+                    else history.pop();
+                    controller = null;
+                    $('send').hidden = false; $('stop').hidden = true;
+                    input.focus();
+                }
+            }
+        }
+
+        $('form').addEventListener('submit', e => {
+            e.preventDefault();
+            const text = input.value.trim();
+            if (!text || controller) return;
+            input.value = '';
+            ask(text);
+        });
+        $('stop').addEventListener('click', () => controller?.abort());
+        $('clear').addEventListener('click', () => {
+            const running = controller;
+            controller = null;
+            running?.abort();
+            history = [];
+            log.replaceChildren();
+            $('examples').hidden = false;
+            $('send').hidden = false; $('stop').hidden = true;
+            input.focus();
+        });
+        document.querySelectorAll('#examples button').forEach(b => b.addEventListener('click', () => { if (!controller) ask(b.textContent); }));
+        input.focus();
+    </script>
+</body>
+</html>
