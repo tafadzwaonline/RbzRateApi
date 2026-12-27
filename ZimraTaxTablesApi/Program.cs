@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ZimraTaxTablesApi.Mcp;
 using ZimraTaxTablesApi.Middleware;
 using ZimraTaxTablesApi.Services;
 
@@ -14,6 +15,11 @@ var builder = WebApplication.CreateBuilder(args);
 // ── Services ──────────────────────────────────────────────────────────────────
 
 builder.Services.AddControllers();
+
+// MCP server - exposes the service to AI clients at /mcp
+builder.Services.AddMcpServer()
+    .WithHttpTransport(o => o.Stateless = true)
+    .WithTools<TaxTools>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -86,6 +92,10 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseHttpsRedirection();
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
+    branch => branch.UseMiddleware<McpApiKeyMiddleware>());
+
 app.MapControllers();
+app.MapMcp("/mcp");
 
 app.Run();

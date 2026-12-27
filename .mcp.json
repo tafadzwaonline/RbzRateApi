@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "rbz-rates": {
+      "type": "http",
+      "url": "http://localhost:5050/mcp",
+      "headers": { "X-API-Key": "${RBZ_API_KEY:-dev-secret-key-12345}" }
+    },
+    "zimra-tax": {
+      "type": "http",
+      "url": "http://localhost:5090/mcp",
+      "headers": { "X-API-Key": "${ZIMRA_API_KEY:-dev-secret-key-12345}" }
+    }
+  }
+}

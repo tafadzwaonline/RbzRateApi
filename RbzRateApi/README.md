@@ -1,7 +1,7 @@
 # RBZ Exchange Rate API
 
 [![.NET Core CI/CD](https://github.com/your-username/RbzRateApi/actions/workflows/dotnet.yml/badge.svg)](https://github.com/your-username/RbzRateApi/actions/workflows/dotnet.yml)
-![.NET Version](https://img.shields.io/badge/.NET-8.0-blue.svg)
+![.NET Version](https://img.shields.io/badge/.NET-10.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 A resilient C# ASP.NET Core Web API designed to resolve the lack of an official REST API for the Zimbabwe Gold (ZWG) currency. It scrapes official interbank rates from the Reserve Bank of Zimbabwe (RBZ) website and provides clean JSON endpoints for local multi-currency billing and invoicing systems.
@@ -41,7 +41,7 @@ The Swagger page contains an **Authorize** button at the top-right. Click it, en
 ## 🚀 Quick Start
 
 ### Prerequisites
-*   [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+*   [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ### Run Locally
 
@@ -166,7 +166,7 @@ Immediately clears the memory cache. Subsequent requests will fetch fresh data.
 
 ## 🛠️ Tech Stack & Dependencies
 
-*   **.NET 8.0 (ASP.NET Core)**
+*   **.NET 10.0 (ASP.NET Core)**
 *   `HtmlAgilityPack` (HTML Document parsing)
 *   `Swashbuckle.AspNetCore` (Swagger UI integration)
 

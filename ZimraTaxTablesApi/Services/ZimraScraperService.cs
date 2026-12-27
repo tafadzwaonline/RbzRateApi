@@ -37,7 +37,7 @@ public sealed class ZimraScraperService : IZimraScraperService
         _logger = logger;
     }
 
-    public async Task<List<TaxTableDocument>> GetTaxTablesAsync(CancellationToken ct = default)
+    public Task<List<TaxTableDocument>> GetTaxTablesAsync(CancellationToken ct = default)
     {
         bool forceRefresh = false;
 
@@ -55,9 +55,9 @@ public sealed class ZimraScraperService : IZimraScraperService
                         {
                             var json = File.ReadAllText(CacheFilePath);
                             var deserialized = JsonSerializer.Deserialize<List<TaxTableDocument>>(json);
-                            if (deserialized != null && deserialized.Count > 0)
+                            if (IsComplete(deserialized))
                             {
-                                _cache = deserialized;
+                                _cache = deserialized!;
                                 var lastWrite = File.GetLastWriteTimeUtc(CacheFilePath);
                                 _cacheExpiry = lastWrite.AddMinutes(CacheMinutes);
                                 _logger.LogInformation("Loaded cache from disk. Cache expires at {Expiry:HH:mm:ss} UTC.", _cacheExpiry);
@@ -89,7 +89,7 @@ public sealed class ZimraScraperService : IZimraScraperService
                 {
                     _logger.LogInformation("Background refresh: Attempting to fetch tax tables from ZIMRA website.");
                     var docs = await ScrapeZimraSiteAsync(CancellationToken.None);
-                    if (docs is not null && docs.Count > 0)
+                    if (IsComplete(docs))
                     {
                         _cache = docs;
                         _cacheExpiry = DateTime.UtcNow.AddMinutes(CacheMinutes);
@@ -99,7 +99,7 @@ public sealed class ZimraScraperService : IZimraScraperService
                         // Persist cache to disk
                         try
                         {
-                            var json = JsonSerializer.Serialize(_cache, new JsonSerializerOptions { WriteIndented = true });
+                            var json = JsonSerializer.Serialize(docs, new JsonSerializerOptions { WriteIndented = true });
                             File.WriteAllText(CacheFilePath, json);
                             _logger.LogInformation("Successfully persisted tax tables cache to disk.");
                         }
@@ -110,6 +110,7 @@ public sealed class ZimraScraperService : IZimraScraperService
                     }
                     else
                     {
+                        _logger.LogWarning("Background refresh: ZIMRA did not return a complete set of tables. Retaining current cache.");
                         _lastScrapeFailed = true;
                         _cacheExpiry = DateTime.UtcNow.AddMinutes(10); // Check again in 10 minutes if no documents found
                     }
@@ -127,7 +128,7 @@ public sealed class ZimraScraperService : IZimraScraperService
             });
         }
 
-        return _cache;
+        return Task.FromResult(_cache);
     }
 
     public async Task<TaxTableDocument> GetByCurrencyAsync(string currency, CancellationToken ct = default)
@@ -140,25 +141,18 @@ public sealed class ZimraScraperService : IZimraScraperService
 
     public void InvalidateCache()
     {
-        _cache = null;
+        // Force a refresh without discarding the last complete snapshot.
         _cacheExpiry = DateTime.MinValue;
-        _lastScrapeFailed = false;
-        if (File.Exists(CacheFilePath))
-        {
-            try
-            {
-                File.Delete(CacheFilePath);
-                _logger.LogInformation("Deleted disk cache file on invalidation.");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to delete disk cache file on invalidation.");
-            }
-        }
-        _logger.LogInformation("Zimra tax tables cache invalidated.");
     }
 
-    // ── Private Helpers ───────────────────────────────────────────────────────
+    private static readonly string[] PayPeriods = ["Daily", "Weekly", "Fortnightly", "Monthly", "Annual"];
+
+    /// <summary>Only a full set read from ZIMRA, both currencies and every pay period, may replace the cache.</summary>
+    private static bool IsComplete(List<TaxTableDocument>? docs) =>
+        docs is { Count: 2 } && new[] { "USD", "ZWG" }.All(code =>
+            docs.Any(doc => doc.Currency == code && doc.Source == "ZIMRA Live Scraper" &&
+                doc.Url.Contains(doc.TaxYear.ToString()) &&
+                PayPeriods.All(period => doc.Frequencies.TryGetValue(period, out var bands) && IsCompleteTable(bands))));
 
     private async Task<List<TaxTableDocument>> ScrapeZimraSiteAsync(CancellationToken ct)
     {
@@ -191,8 +185,8 @@ public sealed class ZimraScraperService : IZimraScraperService
 
         _logger.LogInformation("Found {Count} links on the page. Filtering for tax tables.", links.Count);
 
-        var usdCandidates = new List<(string url, string title)>();
-        var zwgCandidates = new List<(string url, string title)>();
+        var usdCandidates = new List<(string url, string title, int year)>();
+        var zwgCandidates = new List<(string url, string title, int year)>();
 
         foreach (var link in links)
         {
@@ -215,44 +209,45 @@ public sealed class ZimraScraperService : IZimraScraperService
 
             string combinedText = (text + " " + href).ToUpperInvariant();
 
-            // Detect Year (prefer 2026, then 2025, etc.)
-            int year = DateTime.UtcNow.Year;
-            var matchYear = Regex.Match(combinedText, @"20\d{2}");
+            int year = 0;
+            var matchYear = Regex.Match(combinedText, @"(?<!\d)20\d{2}(?!\d)");
             if (matchYear.Success)
             {
                 year = int.Parse(matchYear.Value);
             }
 
-            // Group into USD or ZWG candidates
+            // Skip undated files and tables for a year that has not started
+            if (year == 0 || year > DateTime.UtcNow.Year) continue;
+
             if (combinedText.Contains("USD") || combinedText.Contains("FOREX") || combinedText.Contains("FOREIGN") || combinedText.Contains("FC"))
             {
-                usdCandidates.Add((href, text));
+                usdCandidates.Add((href, text, year));
             }
             else if (combinedText.Contains("ZWG") || combinedText.Contains("ZIG") || (combinedText.Contains("ZIM") && !combinedText.Contains("ZIMRA")) || combinedText.Contains("LOCAL") || combinedText.Contains("RTGS"))
             {
-                zwgCandidates.Add((href, text));
+                zwgCandidates.Add((href, text, year));
             }
         }
 
-        // Process the best candidate for each currency
+        // Use the newest year ZIMRA has published; this year's tables may not be out yet
         if (usdCandidates.Any())
         {
-            var bestUsd = usdCandidates.First();
-            var usdDoc = await TryBuildDocumentAsync(bestUsd.title, bestUsd.url, "USD", ct);
+            var bestUsd = usdCandidates.MaxBy(c => c.year);
+            var usdDoc = await TryBuildDocumentAsync(bestUsd.title, bestUsd.url, bestUsd.year, "USD", ct);
             list.Add(usdDoc);
         }
 
         if (zwgCandidates.Any())
         {
-            var bestZwg = zwgCandidates.First();
-            var zwgDoc = await TryBuildDocumentAsync(bestZwg.title, bestZwg.url, "ZWG", ct);
+            var bestZwg = zwgCandidates.MaxBy(c => c.year);
+            var zwgDoc = await TryBuildDocumentAsync(bestZwg.title, bestZwg.url, bestZwg.year, "ZWG", ct);
             list.Add(zwgDoc);
         }
 
         return list;
     }
 
-    private async Task<TaxTableDocument> TryBuildDocumentAsync(string title, string url, string currency, CancellationToken ct)
+    private async Task<TaxTableDocument> TryBuildDocumentAsync(string title, string url, int taxYear, string currency, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -265,7 +260,7 @@ public sealed class ZimraScraperService : IZimraScraperService
             Url = url,
             Currency = currency,
             ParsedAt = DateTime.UtcNow,
-            TaxYear = DateTime.UtcNow.Year,
+            TaxYear = taxYear,
             Source = "ZIMRA Fallback Portal",
             Frequencies = GetFrequenciesForCurrency(currency)
         };
@@ -284,7 +279,17 @@ public sealed class ZimraScraperService : IZimraScraperService
                 using var pdf = PdfDocument.Open(stream);
                 if (pdf.NumberOfPages > 0)
                 {
-                    var pageText = pdf.GetPage(1).Text;
+                    var pageText = string.Join(" ", pdf.GetPages().Select(page => page.Text));
+
+                    // The file must say it is a PAYE table for this year and currency
+                    if (!pageText.Contains(taxYear.ToString()) ||
+                        !Regex.IsMatch(pageText, @"PAYE|PAY\s*AS\s*YOU\s*EARN", RegexOptions.IgnoreCase) ||
+                        !Regex.IsMatch(pageText, currency == "USD" ? "USD|FOREIGN|FOREX" : "ZWG|ZIG|LOCAL", RegexOptions.IgnoreCase))
+                    {
+                        _logger.LogWarning("PDF at {Url} does not look like the {Year} {Currency} PAYE table.", url, taxYear, currency);
+                        return doc;
+                    }
+
                     if (!string.IsNullOrWhiteSpace(pageText))
                     {
                         doc.ExtractedTextSample = pageText.Length > 1000 ? pageText.Substring(0, 1000) + "..." : pageText;
@@ -311,7 +316,7 @@ public sealed class ZimraScraperService : IZimraScraperService
     private Dictionary<string, List<TaxBand>>? ParseFrequenciesFromPdfText(string text, string currency)
     {
         var result = new Dictionary<string, List<TaxBand>>(StringComparer.OrdinalIgnoreCase);
-        var frequencies = new[] { "Daily", "Weekly", "Fortnightly", "Monthly", "Annual" };
+        var frequencies = PayPeriods;
         
         foreach (var freq in frequencies)
         {
@@ -321,7 +326,7 @@ public sealed class ZimraScraperService : IZimraScraperService
         if (string.IsNullOrWhiteSpace(text)) return null;
 
         var rowRegex = new Regex(
-            @"from\s*(?<from>[\d,.-]+)\s*(?:to\s*(?<to>[\d,.-]+)|and\s*above)\s*(?:multiply\s*by\s*)?(?<rate>\d+)\s*%\s*(?:Deduct\s*)?(?<deduct>[\d,.-]+)",
+            @"from\s*(?<from>[\d,.-]+|#+)\s*(?:to\s*(?<to>[\d,.-]+)|and\s*above)\s*(?:multiply\s*by\s*)?(?<rate>\d+)\s*%\s*(?:Deduct\s*)?(?<deduct>[\d,.-]+)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled
         );
 
@@ -375,20 +380,41 @@ public sealed class ZimraScraperService : IZimraScraperService
         }
 
         int totalBands = result.Values.Sum(v => v.Count);
-        if (totalBands < 25) // Expecting 30 bands (5 frequencies * 6 bands). Allow a threshold of 25.
+
+        // A missed row shifts bands into the wrong pay period, so reject tables that do not line up
+        foreach (var freq in frequencies)
         {
-            _logger.LogWarning("Parsed too few tax bands ({Count}). Forcing fallback.", totalBands);
-            return null;
+            if (!IsCompleteTable(result[freq]))
+            {
+                _logger.LogWarning("Parsed {Frequency} table for {Currency} is incomplete or misaligned. Forcing fallback.", freq, currency);
+                return null;
+            }
         }
 
         _logger.LogInformation("Successfully parsed {Count} tax bands from PDF text for {Currency}.", totalBands, currency);
         return result;
     }
 
+    /// <summary>Bands must start at 0, run on from each other, and end with one open-ended band.</summary>
+    private static bool IsCompleteTable(List<TaxBand> bands)
+    {
+        if (bands.Count < 2 || bands[0].From != 0m || bands[0].Rate != 0m || bands[^1].To is not null) return false;
+
+        for (int i = 1; i < bands.Count; i++)
+        {
+            // Published gaps are at most 1 (annual tables go 1200 then 1201)
+            var gap = bands[i].From - bands[i - 1].To;
+            if (gap is null or < 0m or > 1m) return false;
+        }
+
+        return true;
+    }
+
     private decimal ParseDecimalValue(string val)
     {
         val = val.Trim();
-        if (val == "-" || string.IsNullOrEmpty(val)) return 0m;
+        // ZIMRA PDFs show zero as "-", "." or "##" (a value too wide for its spreadsheet column)
+        if (val.Trim('-', '.', '#').Length == 0) return 0m;
         return decimal.Parse(val.Replace(",", ""), CultureInfo.InvariantCulture);
     }
 
@@ -400,22 +426,22 @@ public sealed class ZimraScraperService : IZimraScraperService
         {
             new()
             {
-                Title = "2026 PAYE Tax Tables - ZWG Currency",
-                Url = "https://www.zimra.co.zw/downloads/category/9-domestic-taxes?download=4860:2026-paye-tax-tables-zwg",
+                Title = "2025 PAYE Tax Tables - ZWG Currency",
+                Url = "https://www.zimra.co.zw/domestic-taxes/tax-tables?download=4205:zwg-2025-tax-tables",
                 Currency = "ZWG",
                 ParsedAt = DateTime.UtcNow,
-                TaxYear = 2026,
+                TaxYear = 2025,
                 ExtractedTextSample = GetMockTextSample("ZWG"),
                 Source = "ZIMRA Fallback Portal",
                 Frequencies = GetFrequenciesForCurrency("ZWG")
             },
             new()
             {
-                Title = "2026 PAYE Tax Tables - USD Currency",
-                Url = "https://www.zimra.co.zw/downloads/category/9-domestic-taxes?download=4861:2026-paye-tax-tables-usd",
+                Title = "2025 PAYE Tax Tables - USD Currency",
+                Url = "https://www.zimra.co.zw/domestic-taxes/tax-tables?download=4211:usd-jan-dec-2025-tax-tables",
                 Currency = "USD",
                 ParsedAt = DateTime.UtcNow,
-                TaxYear = 2026,
+                TaxYear = 2025,
                 ExtractedTextSample = GetMockTextSample("USD"),
                 Source = "ZIMRA Fallback Portal",
                 Frequencies = GetFrequenciesForCurrency("USD")
@@ -428,7 +454,7 @@ public sealed class ZimraScraperService : IZimraScraperService
         if (currency.ToUpperInvariant() == "USD")
         {
             return @"ZIMBABWE REVENUE AUTHORITY (ZIMRA)
-PAYE FOREIGN CURRENCY TAX TABLES - 2026 YEAR OF ASSESSMENT
+PAYE FOREIGN CURRENCY TAX TABLES - 2025 YEAR OF ASSESSMENT
 ----------------------------------------------------------------------
 TAXABLE INCOME BRACKETS (MONTHLY FREQUENCY):
 
@@ -447,15 +473,16 @@ ADDITIONAL DEDUCTIONS:
         else
         {
             return @"ZIMBABWE REVENUE AUTHORITY (ZIMRA)
-PAYE LOCAL CURRENCY (ZWG) TAX TABLES - 2026 YEAR OF ASSESSMENT
+PAYE LOCAL CURRENCY (ZWG) TAX TABLES - 2025 YEAR OF ASSESSMENT
 ----------------------------------------------------------------------
 TAXABLE INCOME BRACKETS (MONTHLY FREQUENCY):
 
-- Up to ZWG 2,000.00: Taxed at 0%
-- ZWG 2,000.01 to ZWG 10,000.00: Taxed at 20% less ZWG 400.00
-- ZWG 10,000.01 to ZWG 30,000.00: Taxed at 25% less ZWG 900.00
-- ZWG 30,000.01 to ZWG 80,000.00: Taxed at 30% less ZWG 2,400.00
-- ZWG 80,000.01 and above: Taxed at 35% less ZWG 6,400.00
+- Up to ZWG 2,800.00: Taxed at 0%
+- ZWG 2,800.01 to ZWG 8,400.00: Taxed at 20% less ZWG 560.00
+- ZWG 8,400.01 to ZWG 28,000.00: Taxed at 25% less ZWG 980.00
+- ZWG 28,000.01 to ZWG 56,000.00: Taxed at 30% less ZWG 2,380.00
+- ZWG 56,000.01 to ZWG 84,000.00: Taxed at 35% less ZWG 5,180.00
+- ZWG 84,000.01 and above: Taxed at 40% less ZWG 9,380.00
 
 ADDITIONAL DEDUCTIONS:
 * AIDS Levy: An additional 3% charge is calculated on the tax liability payable.
@@ -525,52 +552,52 @@ ADDITIONAL DEDUCTIONS:
         {
             result["Daily"] = new List<TaxBand>
             {
-                new() { From = 0m, To = 65.75m, Rate = 0m, Deduct = 0m },
-                new() { From = 65.76m, To = 328.77m, Rate = 20m, Deduct = 13.15m },
-                new() { From = 328.78m, To = 986.30m, Rate = 25m, Deduct = 29.59m },
-                new() { From = 986.31m, To = 2630.14m, Rate = 30m, Deduct = 78.90m },
-                new() { From = 2630.15m, To = 3945.21m, Rate = 35m, Deduct = 210.41m },
-                new() { From = 3945.22m, To = null, Rate = 40m, Deduct = 407.67m }
+                new() { From = 0m, To = 92.05m, Rate = 0m, Deduct = 0m },
+                new() { From = 92.06m, To = 276.16m, Rate = 20m, Deduct = 18.41m },
+                new() { From = 276.17m, To = 920.55m, Rate = 25m, Deduct = 32.22m },
+                new() { From = 920.56m, To = 1841.10m, Rate = 30m, Deduct = 78.25m },
+                new() { From = 1841.11m, To = 2761.64m, Rate = 35m, Deduct = 170.30m },
+                new() { From = 2761.65m, To = null, Rate = 40m, Deduct = 308.38m }
             };
 
             result["Weekly"] = new List<TaxBand>
             {
-                new() { From = 0m, To = 461.54m, Rate = 0m, Deduct = 0m },
-                new() { From = 461.55m, To = 2307.69m, Rate = 20m, Deduct = 92.31m },
-                new() { From = 2307.70m, To = 6923.08m, Rate = 25m, Deduct = 207.69m },
-                new() { From = 6923.09m, To = 18461.54m, Rate = 30m, Deduct = 553.85m },
-                new() { From = 18461.55m, To = 27692.31m, Rate = 35m, Deduct = 1476.92m },
-                new() { From = 27692.32m, To = null, Rate = 40m, Deduct = 2861.54m }
+                new() { From = 0m, To = 646.15m, Rate = 0m, Deduct = 0m },
+                new() { From = 646.17m, To = 1938.46m, Rate = 20m, Deduct = 129.23m },
+                new() { From = 1938.48m, To = 6461.54m, Rate = 25m, Deduct = 226.15m },
+                new() { From = 6461.56m, To = 12923.08m, Rate = 30m, Deduct = 549.23m },
+                new() { From = 12923.10m, To = 19384.62m, Rate = 35m, Deduct = 1195.38m },
+                new() { From = 19384.63m, To = null, Rate = 40m, Deduct = 2164.62m }
             };
 
             result["Fortnightly"] = new List<TaxBand>
             {
-                new() { From = 0m, To = 923.08m, Rate = 0m, Deduct = 0m },
-                new() { From = 923.09m, To = 4615.38m, Rate = 20m, Deduct = 184.62m },
-                new() { From = 4615.39m, To = 13846.15m, Rate = 25m, Deduct = 415.38m },
-                new() { From = 13846.16m, To = 36923.08m, Rate = 30m, Deduct = 1107.69m },
-                new() { From = 36923.09m, To = 55384.62m, Rate = 35m, Deduct = 2953.85m },
-                new() { From = 55384.63m, To = null, Rate = 40m, Deduct = 5723.08m }
+                new() { From = 0m, To = 1292.31m, Rate = 0m, Deduct = 0m },
+                new() { From = 1292.35m, To = 3876.92m, Rate = 20m, Deduct = 258.46m },
+                new() { From = 3876.96m, To = 12923.08m, Rate = 25m, Deduct = 452.31m },
+                new() { From = 12923.12m, To = 25846.15m, Rate = 30m, Deduct = 1098.46m },
+                new() { From = 25846.19m, To = 38769.23m, Rate = 35m, Deduct = 2390.77m },
+                new() { From = 38769.27m, To = null, Rate = 40m, Deduct = 4329.23m }
             };
 
             result["Monthly"] = new List<TaxBand>
             {
-                new() { From = 0m, To = 2000.00m, Rate = 0m, Deduct = 0m },
-                new() { From = 2000.01m, To = 10000.00m, Rate = 20m, Deduct = 400.00m },
-                new() { From = 10000.01m, To = 30000.00m, Rate = 25m, Deduct = 900.00m },
-                new() { From = 30000.01m, To = 80000.00m, Rate = 30m, Deduct = 2400.00m },
-                new() { From = 80000.01m, To = 120000.00m, Rate = 35m, Deduct = 6400.00m },
-                new() { From = 120000.01m, To = null, Rate = 40m, Deduct = 12400.00m }
+                new() { From = 0m, To = 2800.00m, Rate = 0m, Deduct = 0m },
+                new() { From = 2800.01m, To = 8400.00m, Rate = 20m, Deduct = 560.00m },
+                new() { From = 8400.01m, To = 28000.00m, Rate = 25m, Deduct = 980.00m },
+                new() { From = 28000.01m, To = 56000.00m, Rate = 30m, Deduct = 2380.00m },
+                new() { From = 56000.01m, To = 84000.00m, Rate = 35m, Deduct = 5180.00m },
+                new() { From = 84000.01m, To = null, Rate = 40m, Deduct = 9380.00m }
             };
 
             result["Annual"] = new List<TaxBand>
             {
-                new() { From = 0m, To = 24000.00m, Rate = 0m, Deduct = 0m },
-                new() { From = 24001.00m, To = 120000.00m, Rate = 20m, Deduct = 4800.00m },
-                new() { From = 120001.00m, To = 360000.00m, Rate = 25m, Deduct = 10800.00m },
-                new() { From = 360001.00m, To = 960000.00m, Rate = 30m, Deduct = 28800.00m },
-                new() { From = 960001.00m, To = 1440000.00m, Rate = 35m, Deduct = 76800.00m },
-                new() { From = 1440001.00m, To = null, Rate = 40m, Deduct = 148800.00m }
+                new() { From = 0m, To = 33600.00m, Rate = 0m, Deduct = 0m },
+                new() { From = 33601.00m, To = 100800.00m, Rate = 20m, Deduct = 6720.00m },
+                new() { From = 100801.00m, To = 336000.00m, Rate = 25m, Deduct = 11760.00m },
+                new() { From = 336001.00m, To = 672000.00m, Rate = 30m, Deduct = 28560.00m },
+                new() { From = 672001.00m, To = 1008000.00m, Rate = 35m, Deduct = 62160.00m },
+                new() { From = 1008001.00m, To = null, Rate = 40m, Deduct = 112560.00m }
             };
         }
 

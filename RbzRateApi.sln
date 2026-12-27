@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RbzRateApi", "RbzRateApi\Rb
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZimraTaxTablesApi", "ZimraTaxTablesApi\ZimraTaxTablesApi.csproj", "{6B718A3D-EBF7-4F3F-A2D6-13D98E514B24}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RatesChat", "RatesChat\RatesChat.csproj", "{959F4D95-1532-4274-91ED-E7C660DD30CB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -40,6 +42,18 @@ Global
 		{6B718A3D-EBF7-4F3F-A2D6-13D98E514B24}.Release|x64.Build.0 = Release|Any CPU
 		{6B718A3D-EBF7-4F3F-A2D6-13D98E514B24}.Release|x86.ActiveCfg = Release|Any CPU
 		{6B718A3D-EBF7-4F3F-A2D6-13D98E514B24}.Release|x86.Build.0 = Release|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Debug|x64.Build.0 = Debug|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Debug|x86.Build.0 = Debug|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Release|x64.ActiveCfg = Release|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Release|x64.Build.0 = Release|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Release|x86.ActiveCfg = Release|Any CPU
+		{959F4D95-1532-4274-91ED-E7C660DD30CB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -1,3 +1,4 @@
+using RbzRateApi.Mcp;
 using RbzRateApi.Middleware;
 using RbzRateApi.Services;
 
@@ -6,6 +7,11 @@ var builder = WebApplication.CreateBuilder(args);
 // ── Services ──────────────────────────────────────────────────────────────────
 
 builder.Services.AddControllers();
+
+// MCP server - exposes the service to AI clients at /mcp
+builder.Services.AddMcpServer()
+    .WithHttpTransport(o => o.Stateless = true)
+    .WithTools<RateTools>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -83,6 +89,10 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseHttpsRedirection();
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
+    branch => branch.UseMiddleware<McpApiKeyMiddleware>());
+
 app.MapControllers();
+app.MapMcp("/mcp");
 
 app.Run();

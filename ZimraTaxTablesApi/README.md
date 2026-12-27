@@ -1,6 +1,6 @@
 # ZIMRA PAYE Tax Tables API
 
-![.NET Version](https://img.shields.io/badge/.NET-8.0-blue.svg)
+![.NET Version](https://img.shields.io/badge/.NET-10.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 A resilient C# ASP.NET Core Web API designed to dynamically scrape and parse the official Pay-As-You-Earn (PAYE) income tax tables for both USD and ZWG currencies directly from the Zimbabwe Revenue Authority (ZIMRA) website. 
@@ -43,7 +43,7 @@ curl -H "X-API-Key: dev-secret-key-12345" http://localhost:5090/api/taxtables
 ## 🚀 Quick Start
 
 ### Prerequisites
-*   [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+*   [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ### Run Locally
 
@@ -121,7 +121,7 @@ Immediately clears memory cache, deletes `taxtables_cache.json` on disk, resets 
 
 ## 🛠️ Tech Stack & Dependencies
 
-*   **.NET 8.0 (ASP.NET Core)**
+*   **.NET 10.0 (ASP.NET Core)**
 *   `UglyToad.PdfPig` (PDF text extraction)
 *   `HtmlAgilityPack` (HTML anchor filtering)
 *   `Swashbuckle.AspNetCore` (Swagger OpenAPI)
